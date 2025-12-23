@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import random
 from dataclasses import dataclass
-from typing import List, Tuple, TypeVar
+from typing import List, TypeVar
 
 T = TypeVar("T")
 
@@ -71,33 +70,6 @@ def generate_round_robin_schedule(n_players: int) -> List[List[Pairing]]:
         players = [players[0]] + [players[-1]] + players[1:-1]
 
     return schedule
-
-
-def get_color_assignment(game_number: int) -> Tuple[str, str]:
-    """
-    Determine color assignment for a game within a match.
-
-    Match consists of 3 games:
-    - Game 0: Player 1 is Black, Player 2 is White
-    - Game 1: Player 1 is White, Player 2 is Black
-    - Game 2: Random assignment
-
-    Args:
-        game_number: 0, 1, or 2
-
-    Returns:
-        Tuple of (player1_color, player2_color) where color is "black" or "white"
-    """
-    if game_number == 0:
-        return ("black", "white")
-    elif game_number == 1:
-        return ("white", "black")
-    else:
-        # Random for game 2
-        if random.random() < 0.5:
-            return ("black", "white")
-        else:
-            return ("white", "black")
 
 
 class RoundRobinScheduler:

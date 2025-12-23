@@ -7,7 +7,6 @@ from src.tournament.scheduler import (
     Pairing,
     RoundRobinScheduler,
     generate_round_robin_schedule,
-    get_color_assignment,
 )
 
 
@@ -120,31 +119,3 @@ class TestRoundRobinScheduler:
     def test_length(self):
         scheduler = RoundRobinScheduler(20)
         assert len(scheduler) == 19
-
-
-class TestColorAssignment:
-    """Tests for color assignment."""
-
-    def test_game_0_assignment(self):
-        p1_color, p2_color = get_color_assignment(0)
-        assert p1_color == "black"
-        assert p2_color == "white"
-
-    def test_game_1_assignment(self):
-        p1_color, p2_color = get_color_assignment(1)
-        assert p1_color == "white"
-        assert p2_color == "black"
-
-    def test_game_2_random(self):
-        # Run multiple times to verify randomness
-        results = []
-        for _ in range(100):
-            p1_color, p2_color = get_color_assignment(2)
-            assert p1_color in ("black", "white")
-            assert p2_color in ("black", "white")
-            assert p1_color != p2_color
-            results.append(p1_color)
-
-        # Should have some of each (probabilistic, but very unlikely to fail)
-        assert "black" in results
-        assert "white" in results

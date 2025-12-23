@@ -4,7 +4,6 @@ from .scheduler import (
     Pairing,
     RoundRobinScheduler,
     generate_round_robin_schedule,
-    get_color_assignment,
 )
 from .match import (
     GameRecord,
@@ -34,7 +33,6 @@ __all__ = [
     "Pairing",
     "RoundRobinScheduler",
     "generate_round_robin_schedule",
-    "get_color_assignment",
     # Match
     "GameRecord",
     "MatchResult",

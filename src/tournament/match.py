@@ -251,9 +251,9 @@ async def play_match(
     Play a match (multiple games) between two models.
 
     Color assignment:
-    - Game 0: model1 as Black
-    - Game 1: model1 as White
-    - Game 2+: Random
+    - Game 0: Random
+    - Games 1 to n-1: Alternate from game 0
+    - If odd number of games, last game is random
 
     After each game, both models update their notebooks.
 
@@ -268,14 +268,24 @@ async def play_match(
     """
     result = MatchResult(model1_id=model1.model_id, model2_id=model2.model_id)
 
+    # Randomly decide who plays Black in game 0
+    model1_plays_black_first = random.random() < 0.5
+    is_odd_games = games_per_match % 2 == 1
+
     for game_num in range(games_per_match):
         # Determine color assignment
-        if game_num == 0:
-            black_model, white_model = model1, model2
-        elif game_num == 1:
-            black_model, white_model = model2, model1
-        else:
+        is_last_game = game_num == games_per_match - 1
+
+        if is_last_game and is_odd_games:
+            # Last game with odd count: random
             if random.random() < 0.5:
+                black_model, white_model = model1, model2
+            else:
+                black_model, white_model = model2, model1
+        else:
+            # Alternate based on game 0's random assignment
+            model1_plays_black = (game_num % 2 == 0) == model1_plays_black_first
+            if model1_plays_black:
                 black_model, white_model = model1, model2
             else:
                 black_model, white_model = model2, model1
