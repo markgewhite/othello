@@ -1,0 +1,26 @@
+tournament:
+  generations: 50
+  models_per_generation: 20
+  games_per_pairing: 3
+  checkpoint_frequency: 5
+  early_stopping_similarity: 0.9
+
+notebook:
+  token_budget: 500
+
+model:
+  provider: openai
+  model_name: gpt-4o-mini
+  temperature: 0.7
+  max_response_tokens: 150
+  timeout_seconds: 30
+
+evaluation:
+  games_vs_vanilla: 9
+  baseline_games: 9
+
+output:
+  workbook_path: results/tournament.xlsx
+  notebook_json_path: results/notebooks.json
+  games_json_path: results/games.json
+  checkpoint_path: checkpoints/
