@@ -107,6 +107,7 @@ class Tournament:
             timeout_seconds=self.config.timeout_seconds,
             notebook_budget=self.config.notebook_token_budget,
         )
+        logger.info(f"Created initial population: {[m.model_id for m in self.current_models]}")
 
         for gen_num in range(1, self.config.max_generations + 1):
             if self._stopped:

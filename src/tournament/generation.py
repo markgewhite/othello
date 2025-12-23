@@ -272,6 +272,7 @@ async def run_generation(
         f"Generation {generation_num}: {n_models} models, "
         f"{scheduler.n_rounds} rounds, {scheduler.total_games} games"
     )
+    logger.info(f"Models: {[m.model_id for m in models]}")
 
     for round_num, pairings in enumerate(scheduler):
         logger.debug(f"Round {round_num + 1}/{scheduler.n_rounds}")

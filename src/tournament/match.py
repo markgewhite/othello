@@ -296,6 +296,18 @@ async def play_match(
         game_record = await play_game(black_model, white_model, game_id)
         result.games.append(game_record)
 
+        # Log game outcome
+        if game_record.result == GameResult.DRAW:
+            outcome = "Draw"
+        elif game_record.result == GameResult.BLACK_WINS:
+            outcome = f"{black_model.model_id} wins"
+        else:
+            outcome = f"{white_model.model_id} wins"
+        logger.info(
+            f"  Game {game_num + 1}: {black_model.model_id} (B) vs {white_model.model_id} (W) - "
+            f"{outcome} ({game_record.black_score}-{game_record.white_score})"
+        )
+
         # Update notebooks for both players (in parallel)
         move_history = ",".join(game_record.moves)
 
@@ -317,5 +329,11 @@ async def play_match(
                 move_history,
             ),
         )
+
+    # Log match outcome
+    logger.info(
+        f"Match {match_id}: {model1.model_id} {result.model1_wins}-{result.model2_wins} "
+        f"{model2.model_id} ({result.draws} draws)"
+    )
 
     return result
