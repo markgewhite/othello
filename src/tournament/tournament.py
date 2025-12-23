@@ -140,9 +140,16 @@ class Tournament:
 
             # Selection and reproduction for next generation
             if gen_num < self.config.max_generations:
+                # Select top half of population (or configured amount, whichever is smaller)
+                n_survivors = min(
+                    self.config.survivors_per_generation,
+                    len(result.models) // 2,
+                )
+                n_survivors = max(n_survivors, 1)  # At least 1 survivor
+
                 survivors = select_survivors(
                     result.models,
-                    self.config.survivors_per_generation,
+                    n_survivors,
                 )
                 logger.info(
                     f"Selected {len(survivors)} survivors: "
