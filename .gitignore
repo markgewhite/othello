@@ -28,7 +28,7 @@ htmlcov/
 # Output
 logs/
 results*/
-checkpoints/
+checkpoints*/
 *.xlsx
 
 # OS
