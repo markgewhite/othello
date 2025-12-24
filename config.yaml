@@ -18,8 +18,8 @@ model:
 
 evaluation:
   games_vs_vanilla: 10
-  baseline_games: 0
-  vanilla_self_strategy: false  # If true, vanilla generates its own strategy before playing
+  baseline_games: 10
+  vanilla_self_strategy: true  # If true, vanilla generates its own strategy before playing
 
 output:
   workbook_path: results/tournament.xlsx

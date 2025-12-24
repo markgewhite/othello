@@ -233,21 +233,32 @@ class Tournament:
 
 async def run_baseline_evaluation(
     config: TournamentConfig,
-) -> Dict[str, float]:
+) -> Dict[str, Any]:
     """
     Run baseline evaluation: vanilla vs vanilla.
+
+    If vanilla_self_strategy is enabled, both vanilla models generate fresh
+    ad-hoc strategies before each game. This establishes the variance when
+    two models with arbitrary strategies play each other.
 
     Args:
         config: Tournament configuration
 
     Returns:
-        Dict with baseline statistics
+        Dict with baseline statistics and strategies (if generated)
     """
-    from src.tournament.match import play_match
+    from src.tournament.match import play_game
+    from src.game.othello import GameResult
+    import random
 
-    logger.info("Running baseline evaluation (vanilla vs vanilla)")
+    if config.vanilla_self_strategy:
+        logger.info("Running baseline evaluation (ad-hoc strategy vs ad-hoc strategy)")
+    else:
+        logger.info("Running baseline evaluation (vanilla vs vanilla)")
 
-    # Create two vanilla models (no notebook)
+    # Create two vanilla models
+    notebook_budget = config.notebook_token_budget if config.vanilla_self_strategy else 0
+
     model1 = create_initial_population(
         n_models=1,
         generation=0,
@@ -256,7 +267,7 @@ async def run_baseline_evaluation(
         temperature=config.temperature,
         max_tokens=config.max_response_tokens,
         timeout_seconds=config.timeout_seconds,
-        notebook_budget=0,  # Empty notebook
+        notebook_budget=notebook_budget,
     )[0]
     model1.model_id = "Vanilla1"
 
@@ -268,28 +279,70 @@ async def run_baseline_evaluation(
         temperature=config.temperature,
         max_tokens=config.max_response_tokens,
         timeout_seconds=config.timeout_seconds,
-        notebook_budget=0,
+        notebook_budget=notebook_budget,
     )[0]
     model2.model_id = "Vanilla2"
 
-    # Play baseline games
-    n_games = config.baseline_games
-    games_per_match = config.games_per_match
-    n_matches = (n_games + games_per_match - 1) // games_per_match
-
+    # Track results and strategies
     total_wins_1 = 0
     total_wins_2 = 0
     total_draws = 0
+    strategies: List[Dict[str, Any]] = []
 
-    for i in range(n_matches):
-        result = await play_match(model1, model2, f"baseline_{i}", games_per_match)
-        for game in result.games:
-            if game.winner_id == model1.model_id:
-                total_wins_1 += 1
-            elif game.winner_id == model2.model_id:
-                total_wins_2 += 1
+    n_games = config.baseline_games
+
+    for game_num in range(n_games):
+        # Generate fresh strategies for both models before each game
+        if config.vanilla_self_strategy:
+            game_strategies = {"game": game_num + 1}
+            for model, key in [(model1, "vanilla1"), (model2, "vanilla2")]:
+                try:
+                    strategy = await _generate_vanilla_strategy(
+                        model.provider, config.notebook_token_budget
+                    )
+                    model.notebook.update(strategy)
+                    game_strategies[key] = {
+                        "strategy": strategy,
+                        "token_count": model.notebook.token_count,
+                    }
+                except Exception as e:
+                    logger.warning(f"Failed to generate strategy for {model.model_id}: {e}")
+                    game_strategies[key] = {"strategy": None, "error": str(e)}
+            strategies.append(game_strategies)
+            logger.info(f"Game {game_num + 1}: Generated strategies for both vanilla models")
+
+        # Alternate colors
+        if game_num % 2 == 0:
+            black_model, white_model = model1, model2
+        else:
+            black_model, white_model = model2, model1
+
+        # Random for last game if odd total
+        if game_num == n_games - 1 and n_games % 2 == 1:
+            if random.random() < 0.5:
+                black_model, white_model = model1, model2
             else:
-                total_draws += 1
+                black_model, white_model = model2, model1
+
+        game_id = f"baseline_G{game_num + 1}"
+        game_record = await play_game(black_model, white_model, game_id)
+
+        # Record result
+        if game_record.result == GameResult.DRAW:
+            outcome = "Draw"
+            total_draws += 1
+        elif game_record.winner_id == model1.model_id:
+            outcome = f"{model1.model_id} wins"
+            total_wins_1 += 1
+        else:
+            outcome = f"{model2.model_id} wins"
+            total_wins_2 += 1
+
+        logger.info(
+            f"  Game {game_num + 1}: {black_model.model_id} (B) vs "
+            f"{white_model.model_id} (W) - {outcome} "
+            f"({game_record.black_score}-{game_record.white_score})"
+        )
 
     total = total_wins_1 + total_wins_2 + total_draws
     logger.info(
@@ -297,13 +350,19 @@ async def run_baseline_evaluation(
         f"M1 wins {total_wins_1}, M2 wins {total_wins_2}, draws {total_draws}"
     )
 
-    return {
+    result = {
         "total_games": total,
         "model1_wins": total_wins_1,
         "model2_wins": total_wins_2,
         "draws": total_draws,
         "model1_win_rate": (total_wins_1 + 0.5 * total_draws) / total if total > 0 else 0,
+        "vanilla_self_strategy": config.vanilla_self_strategy,
     }
+
+    if config.vanilla_self_strategy and strategies:
+        result["strategies"] = strategies
+
+    return result
 
 
 async def _generate_vanilla_strategy(
