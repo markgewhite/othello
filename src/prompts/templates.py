@@ -133,6 +133,39 @@ def format_turn_prompt(
     )
 
 
+# Prompt for vanilla model to generate its own strategy
+STRATEGY_GENERATION_PROMPT = """You are about to play a series of Othello games.
+
+Rules:
+- 8x8 board
+- You place a disc to bracket opponent discs horizontally, vertically, or diagonally
+- Bracketed discs flip to your colour
+- If you cannot make a legal move, you pass
+- Game ends when neither player can move
+- Most discs wins
+
+Before playing, describe your strategic approach for Othello. Include:
+- Core principles and priorities
+- Opening, mid-game, and end-game strategies
+- Heuristics for evaluating moves
+- Common patterns or tactics to employ
+
+Write your strategy within {token_budget} tokens. Output only the strategy content."""
+
+
+def format_strategy_generation_prompt(token_budget: int) -> str:
+    """
+    Format the strategy generation prompt for vanilla models.
+
+    Args:
+        token_budget: Token budget for the strategy (same as notebook budget)
+
+    Returns:
+        Formatted prompt
+    """
+    return STRATEGY_GENERATION_PROMPT.format(token_budget=token_budget)
+
+
 def format_notebook_update_prompt(
     color: Color,
     result: GameResult,

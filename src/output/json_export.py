@@ -128,20 +128,59 @@ def load_json(path: str | Path) -> Any:
         return json.load(f)
 
 
+def export_evaluation(
+    evaluation: Dict[str, Any],
+    baseline: Dict[str, Any] | None,
+    tournament_id: str,
+    config: "TournamentConfig",
+) -> Dict[str, Any]:
+    """
+    Export evaluation results as JSON.
+
+    Args:
+        evaluation: Evaluation results (model vs vanilla)
+        baseline: Baseline results (vanilla vs vanilla), or None
+        tournament_id: Unique tournament identifier
+        config: Tournament configuration
+
+    Returns:
+        Dict structure for JSON serialization
+    """
+    data = {
+        "tournament_id": tournament_id,
+        "timestamp": datetime.now().isoformat(),
+        "config": {
+            "games_vs_vanilla": config.games_vs_vanilla,
+            "vanilla_self_strategy": config.vanilla_self_strategy,
+            "notebook_token_budget": config.notebook_token_budget,
+        },
+        "evaluation": evaluation,
+    }
+
+    if baseline:
+        data["baseline"] = baseline
+
+    return data
+
+
 def export_full_tournament(
     results: List["GenerationResult"],
     config: "TournamentConfig",
     tournament_id: str,
     output_dir: str | Path,
+    evaluation: Dict[str, Any] | None = None,
+    baseline: Dict[str, Any] | None = None,
 ) -> Dict[str, Path]:
     """
-    Export all tournament data (notebooks and games).
+    Export all tournament data (notebooks, games, and evaluation).
 
     Args:
         results: List of generation results
         config: Tournament configuration
         tournament_id: Unique tournament identifier
         output_dir: Output directory
+        evaluation: Optional evaluation results (model vs vanilla)
+        baseline: Optional baseline results (vanilla vs vanilla)
 
     Returns:
         Dict mapping export type to file path
@@ -162,5 +201,12 @@ def export_full_tournament(
     games_data = export_games(results, tournament_id)
     save_json(games_data, games_path)
     paths["games"] = games_path
+
+    # Export evaluation (if provided)
+    if evaluation is not None:
+        eval_path = output_dir / "evaluation.json"
+        eval_data = export_evaluation(evaluation, baseline, tournament_id, config)
+        save_json(eval_data, eval_path)
+        paths["evaluation"] = eval_path
 
     return paths

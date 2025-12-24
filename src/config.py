@@ -69,6 +69,7 @@ def parse_config(data: Dict[str, Any]) -> TournamentConfig:
         # Evaluation settings
         games_vs_vanilla=evaluation.get("games_vs_vanilla", 9),
         baseline_games=evaluation.get("baseline_games", 9),
+        vanilla_self_strategy=evaluation.get("vanilla_self_strategy", False),
 
         # Output settings
         output_dir=output.get("workbook_path", "results").rsplit("/", 1)[0]
@@ -108,6 +109,7 @@ def save_config(config: TournamentConfig, path: str | Path) -> None:
         "evaluation": {
             "games_vs_vanilla": config.games_vs_vanilla,
             "baseline_games": config.baseline_games,
+            "vanilla_self_strategy": config.vanilla_self_strategy,
         },
         "output": {
             "workbook_path": f"{config.output_dir}/tournament.xlsx",

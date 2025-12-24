@@ -8,7 +8,7 @@ import logging
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
 from src.notebook.similarity import mean_pairwise_similarity
@@ -49,6 +49,7 @@ class TournamentConfig:
     # Evaluation settings
     games_vs_vanilla: int = 9
     baseline_games: int = 9
+    vanilla_self_strategy: bool = False  # If True, vanilla generates its own strategy
 
     # Rate limiting
     max_concurrent_requests: int = 5
@@ -305,25 +306,46 @@ async def run_baseline_evaluation(
     }
 
 
+async def _generate_vanilla_strategy(
+    provider,
+    token_budget: int,
+) -> str:
+    """Generate a fresh ad-hoc strategy for vanilla model."""
+    from src.prompts.templates import format_strategy_generation_prompt
+
+    prompt = format_strategy_generation_prompt(token_budget)
+    strategy = await provider.update_notebook(prompt, max_tokens=token_budget + 100)
+    return strategy
+
+
 async def evaluate_model_vs_vanilla(
     model: TournamentModel,
     config: TournamentConfig,
-) -> Dict[str, float]:
+) -> Dict[str, Any]:
     """
     Evaluate a trained model against a vanilla (no notebook) model.
+
+    If vanilla_self_strategy is enabled, the vanilla model generates a fresh
+    ad-hoc strategy before EACH game (same token budget as evolved notebooks).
+    This tests whether the evolved strategy beats arbitrary strategies, not
+    just a model with no strategy at all.
 
     Args:
         model: Trained model to evaluate
         config: Tournament configuration
 
     Returns:
-        Dict with evaluation statistics
+        Dict with evaluation statistics and vanilla strategies (if generated)
     """
-    from src.tournament.match import play_match
+    from src.tournament.match import play_game, update_model_notebook
+    from src.game.othello import Color, GameResult
+    import random
 
     logger.info(f"Evaluating {model.model_id} vs vanilla")
 
     # Create vanilla opponent
+    notebook_budget = config.notebook_token_budget if config.vanilla_self_strategy else 0
+
     vanilla = create_initial_population(
         n_models=1,
         generation=0,
@@ -332,28 +354,88 @@ async def evaluate_model_vs_vanilla(
         temperature=config.temperature,
         max_tokens=config.max_response_tokens,
         timeout_seconds=config.timeout_seconds,
-        notebook_budget=0,
+        notebook_budget=notebook_budget,
     )[0]
     vanilla.model_id = "Vanilla"
 
-    # Play evaluation games
-    n_games = config.games_vs_vanilla
-    games_per_match = config.games_per_match
-    n_matches = (n_games + games_per_match - 1) // games_per_match
-
+    # Track results and strategies
     model_wins = 0
     vanilla_wins = 0
     draws = 0
+    vanilla_strategies: List[Dict[str, Any]] = []
+    game_records = []
 
-    for i in range(n_matches):
-        result = await play_match(model, vanilla, f"eval_{i}", games_per_match)
-        for game in result.games:
-            if game.winner_id == model.model_id:
-                model_wins += 1
-            elif game.winner_id == vanilla.model_id:
-                vanilla_wins += 1
+    n_games = config.games_vs_vanilla
+
+    for game_num in range(n_games):
+        # Generate fresh strategy for vanilla before each game
+        if config.vanilla_self_strategy:
+            try:
+                strategy = await _generate_vanilla_strategy(
+                    vanilla.provider, config.notebook_token_budget
+                )
+                vanilla.notebook.update(strategy)
+                vanilla_strategies.append({
+                    "game": game_num + 1,
+                    "strategy": strategy,
+                    "token_count": vanilla.notebook.token_count,
+                })
+                logger.info(
+                    f"Game {game_num + 1}: Vanilla strategy generated "
+                    f"({vanilla.notebook.token_count} tokens)"
+                )
+            except Exception as e:
+                logger.warning(f"Failed to generate vanilla strategy: {e}")
+                vanilla_strategies.append({
+                    "game": game_num + 1,
+                    "strategy": None,
+                    "error": str(e),
+                })
+
+        # Alternate colors, with random for odd games
+        if game_num % 2 == 0:
+            black_model, white_model = model, vanilla
+        else:
+            black_model, white_model = vanilla, model
+
+        # Random assignment for last game if odd total
+        if game_num == n_games - 1 and n_games % 2 == 1:
+            if random.random() < 0.5:
+                black_model, white_model = model, vanilla
             else:
-                draws += 1
+                black_model, white_model = vanilla, model
+
+        game_id = f"eval_G{game_num + 1}"
+        game_record = await play_game(black_model, white_model, game_id)
+        game_records.append(game_record)
+
+        # Log result
+        if game_record.result == GameResult.DRAW:
+            outcome = "Draw"
+            draws += 1
+        elif game_record.winner_id == model.model_id:
+            outcome = f"{model.model_id} wins"
+            model_wins += 1
+        else:
+            outcome = "Vanilla wins"
+            vanilla_wins += 1
+
+        logger.info(
+            f"  Game {game_num + 1}: {black_model.model_id} (B) vs "
+            f"{white_model.model_id} (W) - {outcome} "
+            f"({game_record.black_score}-{game_record.white_score})"
+        )
+
+        # Update trained model's notebook (it learns), but not vanilla
+        move_history = ",".join(game_record.moves)
+        model_color = Color.BLACK if black_model == model else Color.WHITE
+        model_score = game_record.black_score if model_color == Color.BLACK else game_record.white_score
+        opp_score = game_record.white_score if model_color == Color.BLACK else game_record.black_score
+
+        await update_model_notebook(
+            model, model_color, game_record.result,
+            model_score, opp_score, move_history
+        )
 
     total = model_wins + vanilla_wins + draws
     win_rate = (model_wins + 0.5 * draws) / total if total > 0 else 0
@@ -363,7 +445,7 @@ async def evaluate_model_vs_vanilla(
         f"{model.model_id} wins {model_wins}, vanilla wins {vanilla_wins}, draws {draws}"
     )
 
-    return {
+    result = {
         "model_id": model.model_id,
         "total_games": total,
         "model_wins": model_wins,
@@ -371,3 +453,9 @@ async def evaluate_model_vs_vanilla(
         "draws": draws,
         "win_rate": win_rate,
     }
+
+    # Include vanilla strategies if self-strategy was enabled
+    if config.vanilla_self_strategy and vanilla_strategies:
+        result["vanilla_strategies"] = vanilla_strategies
+
+    return result

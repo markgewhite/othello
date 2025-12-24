@@ -1,7 +1,7 @@
 tournament:
-  generations: 10
-  models_per_generation: 6
-  games_per_pairing: 5
+  generations: 8
+  models_per_generation: 4
+  games_per_pairing: 6
   checkpoint_frequency: 5
   early_stopping_similarity: 0.9
 
@@ -9,16 +9,17 @@ notebook:
   token_budget: 500
 
 model:
-  provider: openai
-  model_name: gpt-4.1-nano
+  provider: google
+  model_name: gemini-2.0-flash-lite
   temperature: 0.7
   max_response_tokens: 150
   timeout_seconds: 30
-  max_concurrent_requests: 3
+  max_concurrent_requests: 10
 
 evaluation:
-  games_vs_vanilla: 9
-  baseline_games: 9
+  games_vs_vanilla: 10
+  baseline_games: 0
+  vanilla_self_strategy: false  # If true, vanilla generates its own strategy before playing
 
 output:
   workbook_path: results/tournament.xlsx

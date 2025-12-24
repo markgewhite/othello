@@ -124,9 +124,10 @@ async def cmd_run(args: argparse.Namespace) -> int:
     save_workbook(wb, workbook_path)
     logging.info(f"Saved workbook to {workbook_path}")
 
-    # JSON exports
+    # JSON exports (including evaluation with vanilla strategies if enabled)
     export_paths = export_full_tournament(
-        results, config, tournament.tournament_id, output_dir
+        results, config, tournament.tournament_id, output_dir,
+        evaluation=evaluation, baseline=baseline
     )
     for name, path in export_paths.items():
         logging.info(f"Saved {name} to {path}")

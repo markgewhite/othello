@@ -26,6 +26,7 @@ htmlcov/
 *.swo
 
 # Output
+logs/
 results*/
 checkpoints/
 *.xlsx
