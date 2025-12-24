@@ -32,14 +32,36 @@ from src.tournament.tournament import (
 )
 
 
-def setup_logging(verbose: bool = False) -> None:
-    """Configure logging."""
+def setup_logging(verbose: bool = False, log_file: str = "logs/tournament.log") -> None:
+    """Configure logging to console and file."""
     level = logging.DEBUG if verbose else logging.INFO
-    logging.basicConfig(
-        level=level,
-        format="%(asctime)s [%(levelname)s] %(message)s",
-        datefmt="%H:%M:%S",
+    log_format = "%(asctime)s [%(levelname)s] %(message)s"
+    date_format = "%H:%M:%S"
+
+    # Create logs directory if needed
+    log_path = Path(log_file)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Configure root logger
+    root_logger = logging.getLogger()
+    root_logger.setLevel(level)
+
+    # Clear any existing handlers
+    root_logger.handlers.clear()
+
+    # Console handler
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(level)
+    console_handler.setFormatter(logging.Formatter(log_format, date_format))
+    root_logger.addHandler(console_handler)
+
+    # File handler (with full timestamps)
+    file_handler = logging.FileHandler(log_file, mode="a", encoding="utf-8")
+    file_handler.setLevel(logging.DEBUG)  # Always capture DEBUG to file
+    file_handler.setFormatter(
+        logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
     )
+    root_logger.addHandler(file_handler)
 
     # Suppress noisy HTTP request logs (only show at DEBUG)
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -49,6 +71,8 @@ def setup_logging(verbose: bool = False) -> None:
     if verbose:
         logging.getLogger("httpx").setLevel(logging.DEBUG)
         logging.getLogger("httpcore").setLevel(logging.DEBUG)
+
+    logging.info(f"Logging to {log_file}")
 
 
 async def cmd_run(args: argparse.Namespace) -> int:
