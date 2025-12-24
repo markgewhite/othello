@@ -273,7 +273,7 @@ async def run_baseline_evaluation(
 
     # Play baseline games
     n_games = config.baseline_games
-    games_per_match = 3
+    games_per_match = config.games_per_match
     n_matches = (n_games + games_per_match - 1) // games_per_match
 
     total_wins_1 = 0
@@ -338,7 +338,7 @@ async def evaluate_model_vs_vanilla(
 
     # Play evaluation games
     n_games = config.games_vs_vanilla
-    games_per_match = 3
+    games_per_match = config.games_per_match
     n_matches = (n_games + games_per_match - 1) // games_per_match
 
     model_wins = 0
