@@ -64,6 +64,7 @@ def parse_config(data: Dict[str, Any]) -> TournamentConfig:
         temperature=model.get("temperature", 0.7),
         max_response_tokens=model.get("max_response_tokens", 150),
         timeout_seconds=model.get("timeout_seconds", 30.0),
+        max_concurrent_requests=model.get("max_concurrent_requests", 5),
 
         # Evaluation settings
         games_vs_vanilla=evaluation.get("games_vs_vanilla", 9),
@@ -102,6 +103,7 @@ def save_config(config: TournamentConfig, path: str | Path) -> None:
             "temperature": config.temperature,
             "max_response_tokens": config.max_response_tokens,
             "timeout_seconds": config.timeout_seconds,
+            "max_concurrent_requests": config.max_concurrent_requests,
         },
         "evaluation": {
             "games_vs_vanilla": config.games_vs_vanilla,

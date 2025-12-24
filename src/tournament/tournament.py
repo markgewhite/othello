@@ -50,6 +50,9 @@ class TournamentConfig:
     games_vs_vanilla: int = 9
     baseline_games: int = 9
 
+    # Rate limiting
+    max_concurrent_requests: int = 5
+
     # Output paths
     output_dir: str = "results"
     checkpoint_dir: str = "checkpoints"

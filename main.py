@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from src.config import load_config
+from src.models.base import configure_rate_limit
 from src.models.registry import list_models
 from src.output.excel import create_tournament_workbook, save_workbook
 from src.output.json_export import export_full_tournament, load_json
@@ -59,6 +60,10 @@ async def cmd_run(args: argparse.Namespace) -> int:
         config.max_generations = args.generations
     if args.models:
         config.models_per_generation = args.models
+
+    # Configure rate limiting for API calls
+    configure_rate_limit(config.max_concurrent_requests)
+    logging.info(f"Rate limit: max {config.max_concurrent_requests} concurrent requests")
 
     logging.info(f"Starting tournament with {config.max_generations} generations")
 
@@ -125,6 +130,9 @@ async def cmd_resume(args: argparse.Namespace) -> int:
 async def cmd_evaluate(args: argparse.Namespace) -> int:
     """Evaluate a specific model against vanilla."""
     config = load_config(args.config)
+
+    # Configure rate limiting for API calls
+    configure_rate_limit(config.max_concurrent_requests)
 
     # Load notebooks
     notebooks_path = Path(args.notebooks)

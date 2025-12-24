@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import os
+import random
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -11,6 +14,32 @@ import httpx
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+# Module-level semaphore for rate limiting (shared across all providers)
+_rate_limit_semaphore: asyncio.Semaphore | None = None
+_semaphore_limit: int = 5  # Default concurrent requests
+
+
+def configure_rate_limit(max_concurrent: int = 5) -> None:
+    """
+    Configure the global rate limit for API calls.
+
+    Args:
+        max_concurrent: Maximum concurrent API requests allowed
+    """
+    global _rate_limit_semaphore, _semaphore_limit
+    _semaphore_limit = max_concurrent
+    _rate_limit_semaphore = None  # Reset, will be created on first use
+
+
+def _get_semaphore() -> asyncio.Semaphore:
+    """Get or create the rate limiting semaphore."""
+    global _rate_limit_semaphore
+    if _rate_limit_semaphore is None:
+        _rate_limit_semaphore = asyncio.Semaphore(_semaphore_limit)
+    return _rate_limit_semaphore
 
 
 @dataclass
@@ -97,32 +126,74 @@ class LLMProvider(ABC):
         system_prompt: str,
         user_prompt: str,
         max_tokens: int | None = None,
+        max_retries: int = 5,
     ) -> LLMResponse:
         """
-        Make an API request to the LLM.
+        Make an API request to the LLM with rate limiting and retry logic.
 
         Args:
             system_prompt: System message for the model
             user_prompt: User message (the turn prompt)
             max_tokens: Override default max tokens if provided
+            max_retries: Maximum retries for rate limit errors
 
         Returns:
             LLMResponse with content and token usage
 
         Raises:
-            httpx.HTTPStatusError: If the API returns an error
+            httpx.HTTPStatusError: If the API returns an error after all retries
             httpx.TimeoutException: If the request times out
         """
         payload = self._build_payload(system_prompt, user_prompt, max_tokens)
+        semaphore = _get_semaphore()
 
-        response = await self.client.post(
-            self._get_endpoint(),
-            headers=self._get_headers(),
-            json=payload,
-        )
-        response.raise_for_status()
+        for attempt in range(max_retries + 1):
+            async with semaphore:
+                try:
+                    response = await self.client.post(
+                        self._get_endpoint(),
+                        headers=self._get_headers(),
+                        json=payload,
+                    )
+                    response.raise_for_status()
+                    return self._parse_response(response.json())
 
-        return self._parse_response(response.json())
+                except httpx.HTTPStatusError as e:
+                    if e.response.status_code == 429 and attempt < max_retries:
+                        # Rate limited - parse Retry-After or use exponential backoff
+                        retry_after = self._parse_retry_after(e.response)
+                        if retry_after is None:
+                            # Exponential backoff with jitter: 1s, 2s, 4s, 8s, 16s
+                            retry_after = (2 ** attempt) + random.uniform(0, 1)
+
+                        logger.warning(
+                            f"Rate limited (429), waiting {retry_after:.1f}s "
+                            f"(attempt {attempt + 1}/{max_retries + 1})"
+                        )
+                        await asyncio.sleep(retry_after)
+                        continue
+                    raise
+
+    def _parse_retry_after(self, response: httpx.Response) -> float | None:
+        """
+        Parse the Retry-After header from a response.
+
+        Args:
+            response: HTTP response object
+
+        Returns:
+            Seconds to wait, or None if header not present/parseable
+        """
+        retry_after = response.headers.get("Retry-After")
+        if retry_after is None:
+            return None
+
+        try:
+            # Try parsing as seconds (integer)
+            return float(retry_after)
+        except ValueError:
+            # Could be an HTTP date, but we'll fall back to exponential backoff
+            return None
 
     async def get_move(
         self,
